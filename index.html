@@ -1,0 +1,1121 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Stable POS — Sistem Gestiune Restaurant</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & JetBrains Mono pentru bonuri -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        obsidian: {
+                            950: '#070709',
+                            900: '#0b0b0e',
+                            850: '#101015',
+                            800: '#141419',
+                            700: '#1f1f27',
+                        },
+                        silver: {
+                            100: '#f1f5f9',
+                            200: '#e2e8f0',
+                            300: '#c0c5ce',
+                            400: '#9aa2b1',
+                            500: '#717a8a',
+                        },
+                        crimson: {
+                            500: '#ef4444',
+                            600: '#dc2626',
+                            700: '#b91c1c',
+                            900: '#7f1d1d',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Ascundere scrollbar estetică pentru barele de categorii pe mobil */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        /* Accent metalic argintiu subtil */
+        .silver-metallic {
+            background: linear-gradient(135deg, #e2e8f0 0%, #c0c5ce 50%, #9aa2b1 100%);
+        }
+        .silver-border {
+            border-color: rgba(192, 197, 206, 0.22);
+        }
+        /* Stil pentru bonul tipărit */
+        @media print {
+            body * {
+                visibility: hidden;
+            }
+            #receipt-modal-content, #receipt-modal-content * {
+                visibility: visible;
+            }
+            #receipt-modal-content {
+                position: absolute;
+                left: 0;
+                top: 0;
+                width: 100%;
+                box-shadow: none !important;
+                background: #ffffff !important;
+                color: #000000 !important;
+            }
+            .no-print {
+                display: none !important;
+            }
+        }
+    </style>
+</head>
+<body class="bg-obsidian-900 text-silver-200 font-sans antialiased min-h-screen flex flex-col selection:bg-crimson-600 selection:text-white">
+
+    <!-- ==================== HEADER / BARA DE NAVIGARE ==================== -->
+    <header class="bg-obsidian-950/95 backdrop-blur-md text-silver-100 border-b silver-border shadow-lg sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+            <!-- Logo & Nume Restaurant -->
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-crimson-600 to-crimson-700 flex items-center justify-center shadow-md shadow-crimson-900/40 border border-crimson-500/40">
+                    <i data-lucide="utensils" class="w-5 h-5 text-white"></i>
+                </div>
+                <div>
+                    <div class="flex items-center gap-2">
+                        <h1 class="text-xl font-bold tracking-wider bg-gradient-to-r from-white via-silver-200 to-silver-400 bg-clip-text text-transparent">STABLE</h1>
+                        <span class="text-[11px] font-bold uppercase tracking-widest bg-obsidian-800 text-crimson-500 px-2 py-0.5 rounded-full border border-crimson-600/40">POS</span>
+                    </div>
+                    <p class="text-xs text-silver-400" id="live-clock">Se încarcă ora...</p>
+                </div>
+            </div>
+
+            <!-- Navigare Tab-uri Principale -->
+            <nav class="flex items-center bg-obsidian-800 p-1 rounded-xl border silver-border">
+                <button onclick="switchTab('pos')" id="tab-btn-pos"
+                    class="tab-btn flex items-center gap-2 px-3 sm:px-4 py-2 rounded-lg text-sm font-semibold transition-all bg-crimson-600 text-white shadow-md shadow-crimson-900/40">
+                    <i data-lucide="layout-grid" class="w-4 h-4"></i>
+                    <span>Mese & Comenzi</span>
+                </button>
+                <button onclick="switchTab('reports')" id="tab-btn-reports"
+                    class="tab-btn flex items-center gap-2 px-3 sm:px-4 py-2 rounded-lg text-sm font-medium transition-all text-silver-300 hover:text-white">
+                    <i data-lucide="receipt" class="w-4 h-4"></i>
+                    <span>Raport & Istoric</span>
+                    <span id="badge-receipts-count" class="ml-1 bg-obsidian-700 text-silver-200 border silver-border text-xs px-2 py-0.5 rounded-full">0</span>
+                </button>
+            </nav>
+
+            <!-- Rezumat Rapid Încasări -->
+            <div class="hidden md:flex items-center gap-4 bg-obsidian-800/90 px-4 py-2 rounded-xl border silver-border">
+                <div class="text-right">
+                    <p class="text-[11px] uppercase tracking-wider text-silver-400">Încasări Azi</p>
+                    <p class="text-base font-bold text-silver-100" id="header-total-revenue">0.00 RON</p>
+                </div>
+                <div class="w-9 h-9 rounded-lg bg-crimson-600/15 text-crimson-500 border border-crimson-600/30 flex items-center justify-center">
+                    <i data-lucide="trending-up" class="w-5 h-5"></i>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- ==================== NOTIFICARE TOAST (ÎN LOC DE ALERT) ==================== -->
+    <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- ==================== CONȚINUT PRINCIPAL ==================== -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-5">
+
+        <!-- VIEW 1: POS (MESE + MENIU + NOTĂ DE PLATĂ) -->
+        <div id="view-pos" class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+            <!-- COLOANA STÂNGĂ (7/12 pe desktop): MESE + MENIU -->
+            <div class="lg:col-span-7 xl:col-span-8 flex flex-col gap-5">
+
+                <!-- 1. PANOU MESE -->
+                <section class="bg-obsidian-800 rounded-2xl shadow-lg border silver-border p-4 sm:p-5">
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+                        <div class="flex items-center gap-2.5">
+                            <h2 class="text-base font-bold text-silver-100">Sală Restaurant (12 Mese)</h2>
+                            <span id="occupied-tables-pill" class="text-xs font-semibold bg-crimson-600/20 text-crimson-400 border border-crimson-600/40 px-2.5 py-0.5 rounded-full">0 ocupate</span>
+                        </div>
+                        <div class="flex items-center gap-3.5 text-xs text-silver-400">
+                            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-silver-300"></span> Liberă</span>
+                            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-crimson-500"></span> Ocupată</span>
+                            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full ring-2 ring-crimson-500 bg-obsidian-700"></span> Selectată</span>
+                        </div>
+                    </div>
+
+                    <!-- Grid Mese -->
+                    <div id="tables-grid" class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2.5">
+                        <!-- Generat dinamic din JS -->
+                    </div>
+                </section>
+
+                <!-- 2. MENIU INTERACTIV -->
+                <section class="bg-obsidian-800 rounded-2xl shadow-lg border silver-border p-4 sm:p-5">
+                    <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+                        <div>
+                            <h2 class="text-base font-bold text-silver-100">Meniu Produse</h2>
+                            <p class="text-xs text-silver-400">Apasă pe un produs pentru a-l adăuga la <strong class="text-crimson-500" id="menu-target-table-label">Masa 01</strong></p>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <button onclick="toggleEditMenuMode()" id="btn-toggle-edit-menu"
+                                class="flex items-center gap-1.5 bg-obsidian-700 hover:bg-obsidian-900 text-silver-200 border silver-border text-xs sm:text-sm font-medium px-3 py-2 rounded-xl transition">
+                                <i data-lucide="sliders-horizontal" class="w-4 h-4 text-silver-300"></i>
+                                <span id="edit-menu-label">Editează Meniu</span>
+                            </button>
+                            <button onclick="openAddProductModal()"
+                                class="flex items-center gap-1.5 bg-crimson-600 hover:bg-crimson-700 text-white text-xs sm:text-sm font-semibold px-3.5 py-2 rounded-xl transition shadow-md shadow-crimson-950/50">
+                                <i data-lucide="plus-circle" class="w-4 h-4"></i>
+                                <span>Produs Nou</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Căutare + Filtre Categorii -->
+                    <div class="flex flex-col sm:flex-row gap-3 mb-4">
+                        <div class="relative flex-1">
+                            <i data-lucide="search" class="w-4 h-4 text-silver-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                            <input type="text" id="menu-search-input" oninput="renderMenu()" placeholder="Caută preparat sau băutură..."
+                                class="w-full pl-9 pr-3 py-2 bg-obsidian-900 border silver-border rounded-xl text-sm text-silver-100 placeholder-silver-500 focus:outline-none focus:ring-2 focus:ring-crimson-600 focus:border-crimson-600 transition">
+                        </div>
+                    </div>
+
+                    <!-- Butoane Categorii -->
+                    <div id="category-filters" class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-2 mb-3">
+                        <!-- Generat dinamic -->
+                    </div>
+
+                    <!-- Grid Produse -->
+                    <div id="menu-grid" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3 max-h-[460px] overflow-y-auto pr-1">
+                        <!-- Generat dinamic -->
+                    </div>
+                </section>
+            </div>
+
+            <!-- COLOANA DREAPTĂ (5/12 pe desktop): NOTA DE PLATĂ / BONUL MESEI -->
+            <aside class="lg:col-span-5 xl:col-span-4 bg-obsidian-800 rounded-2xl shadow-xl border silver-border flex flex-col sticky top-20 overflow-hidden">
+                <!-- Header Bon -->
+                <div class="bg-obsidian-950/80 border-b silver-border p-4 flex items-center justify-between">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-xl silver-metallic text-obsidian-950 font-extrabold flex items-center justify-center text-base shadow-inner" id="order-table-badge">
+                            01
+                        </div>
+                        <div>
+                            <h2 class="font-bold text-silver-100 text-base" id="order-table-title">Masa 01</h2>
+                            <p class="text-xs font-medium" id="order-table-status">Status: Liberă</p>
+                        </div>
+                    </div>
+                    <button onclick="clearCurrentTableOrder()" id="btn-clear-order" title="Golește comanda"
+                        class="p-2 text-silver-400 hover:text-crimson-500 hover:bg-crimson-600/15 rounded-xl transition hidden">
+                        <i data-lucide="trash-2" class="w-4 h-4"></i>
+                    </button>
+                </div>
+
+                <!-- Lista Produse Comandate -->
+                <div id="order-items-list" class="p-4 flex-1 max-h-[340px] overflow-y-auto divide-y divide-silver-300/10">
+                    <!-- Generat dinamic -->
+                </div>
+
+                <!-- Opțiuni Discount & Split Bill -->
+                <div id="order-tools-panel" class="bg-obsidian-900/70 border-t silver-border px-4 py-3 space-y-3 hidden">
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <!-- Discount % -->
+                        <div>
+                            <label class="block text-[11px] font-semibold uppercase tracking-wider text-silver-400 mb-1">Discount (%)</label>
+                            <div class="flex items-center bg-obsidian-800 border silver-border rounded-xl overflow-hidden">
+                                <input type="number" id="discount-input" min="0" max="100" value="0" onchange="updateDiscount(this.value)"
+                                    class="w-full px-2.5 py-1.5 text-sm font-semibold bg-transparent text-silver-100 focus:outline-none">
+                                <span class="px-2.5 text-xs font-bold text-silver-400">%</span>
+                            </div>
+                        </div>
+                        <!-- Split Bill (Împarte nota) -->
+                        <div>
+                            <label class="block text-[11px] font-semibold uppercase tracking-wider text-silver-400 mb-1">Împarte nota (Pers.)</label>
+                            <div class="flex items-center bg-obsidian-800 border silver-border rounded-xl overflow-hidden">
+                                <button onclick="changeSplitCount(-1)" class="px-2.5 py-1.5 text-silver-300 hover:bg-obsidian-700 font-bold">-</button>
+                                <span id="split-count-display" class="flex-1 text-center text-sm font-semibold text-silver-100">1</span>
+                                <button onclick="changeSplitCount(1)" class="px-2.5 py-1.5 text-silver-300 hover:bg-obsidian-700 font-bold">+</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Sumar Financiar & Buton Încasare -->
+                <div class="p-4 bg-obsidian-950/60 border-t silver-border space-y-3">
+                    <div class="space-y-1.5 text-sm">
+                        <div class="flex justify-between text-silver-400">
+                            <span>Subtotal</span>
+                            <span id="order-subtotal" class="text-silver-200">0.00 RON</span>
+                        </div>
+                        <div id="discount-row" class="flex justify-between text-silver-300 hidden">
+                            <span>Discount (<span id="discount-percent-label">0</span>%)</span>
+                            <span id="order-discount-amount">-0.00 RON</span>
+                        </div>
+                        <div id="split-row" class="flex justify-between text-silver-100 font-medium bg-crimson-600/15 border border-crimson-600/30 px-2.5 py-1.5 rounded-lg hidden">
+                            <span>De plată / persoană (<span id="split-persons-label">2</span> pers.)</span>
+                            <span id="order-split-amount" class="text-crimson-400 font-bold">0.00 RON</span>
+                        </div>
+                        <div class="flex justify-between items-baseline pt-2 border-t silver-border">
+                            <span class="font-bold text-silver-200 text-base">TOTAL</span>
+                            <span class="font-extrabold text-xl text-crimson-500" id="order-total">0.00 RON</span>
+                        </div>
+                    </div>
+
+                    <button onclick="checkoutTable()" id="btn-checkout" disabled
+                        class="w-full py-3.5 px-4 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition bg-obsidian-700 text-silver-500 border silver-border cursor-not-allowed">
+                        <i data-lucide="check-circle-2" class="w-5 h-5"></i>
+                        <span>Emite Bon & Eliberează Masa</span>
+                    </button>
+                </div>
+            </aside>
+        </div>
+
+        <!-- VIEW 2: RAPORT ZILNIC & ISTORIC BONURI -->
+        <div id="view-reports" class="hidden space-y-5">
+            <!-- Carduri Statistici -->
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div class="bg-obsidian-800 rounded-2xl p-5 border silver-border shadow-lg flex items-center justify-between">
+                    <div>
+                        <p class="text-xs font-semibold uppercase tracking-wider text-silver-400">Încasări Totale Azi</p>
+                        <p class="text-2xl font-extrabold text-crimson-500 mt-1" id="report-total-revenue">0.00 RON</p>
+                    </div>
+                    <div class="w-12 h-12 rounded-2xl bg-crimson-600/15 text-crimson-500 border border-crimson-600/30 flex items-center justify-center">
+                        <i data-lucide="wallet" class="w-6 h-6"></i>
+                    </div>
+                </div>
+
+                <div class="bg-obsidian-800 rounded-2xl p-5 border silver-border shadow-lg flex items-center justify-between">
+                    <div>
+                        <p class="text-xs font-semibold uppercase tracking-wider text-silver-400">Bonuri Emise</p>
+                        <p class="text-2xl font-extrabold text-silver-100 mt-1" id="report-total-receipts">0</p>
+                    </div>
+                    <div class="w-12 h-12 rounded-2xl bg-silver-300/10 text-silver-200 border silver-border flex items-center justify-center">
+                        <i data-lucide="file-text" class="w-6 h-6"></i>
+                    </div>
+                </div>
+
+                <div class="bg-obsidian-800 rounded-2xl p-5 border silver-border shadow-lg flex items-center justify-between">
+                    <div>
+                        <p class="text-xs font-semibold uppercase tracking-wider text-silver-400">Valoare Medie Bon</p>
+                        <p class="text-2xl font-extrabold text-silver-100 mt-1" id="report-avg-receipt">0.00 RON</p>
+                    </div>
+                    <div class="w-12 h-12 rounded-2xl bg-silver-300/10 text-silver-200 border silver-border flex items-center justify-center">
+                        <i data-lucide="bar-chart-3" class="w-6 h-6"></i>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tabel Istoric Bonuri -->
+            <div class="bg-obsidian-800 rounded-2xl border silver-border shadow-lg overflow-hidden">
+                <div class="p-5 border-b silver-border flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <h2 class="text-base font-bold text-silver-100">Istoric Bonuri Fiscale Emise</h2>
+                        <p class="text-xs text-silver-400">Toate tranzacțiile închise sunt salvate automat în browser</p>
+                    </div>
+                    <button onclick="resetAllDataConfirm()"
+                        class="text-xs font-semibold text-crimson-400 hover:text-white bg-crimson-600/15 hover:bg-crimson-600 border border-crimson-600/40 px-3.5 py-2 rounded-xl transition flex items-center gap-1.5">
+                        <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+                        <span>Resetează Ziua (Șterge Istoric)</span>
+                    </button>
+                </div>
+
+                <div id="receipts-history-container" class="divide-y divide-silver-300/10">
+                    <!-- Generat dinamic -->
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- ==================== MODAL 1: ADAUGĂ PRODUS NOU ÎN MENIU ==================== -->
+    <div id="add-product-modal" class="fixed inset-0 bg-black/75 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+        <div class="bg-obsidian-800 border silver-border rounded-2xl shadow-2xl max-w-md w-full p-6">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-bold text-silver-100">Adaugă Produs în Meniu</h3>
+                <button onclick="closeAddProductModal()" class="p-1.5 text-silver-400 hover:text-white rounded-lg">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <form onsubmit="handleAddProductSubmit(event)" class="space-y-4">
+                <div>
+                    <label class="block text-xs font-semibold uppercase tracking-wider text-silver-400 mb-1">Denumire Preparat / Băutură</label>
+                    <input type="text" id="new-prod-name" required placeholder="ex: Tochitură moldovenească"
+                        class="w-full px-3.5 py-2.5 bg-obsidian-900 border silver-border rounded-xl text-sm text-silver-100 placeholder-silver-500 focus:outline-none focus:ring-2 focus:ring-crimson-600">
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold uppercase tracking-wider text-silver-400 mb-1">Categorie</label>
+                        <select id="new-prod-category"
+                            class="w-full px-3 py-2.5 bg-obsidian-900 border silver-border rounded-xl text-sm text-silver-100 focus:outline-none focus:ring-2 focus:ring-crimson-600">
+                            <option value="Ciorbe">Ciorbe</option>
+                            <option value="Grill">Grill</option>
+                            <option value="Garnituri">Garnituri</option>
+                            <option value="Desert">Desert</option>
+                            <option value="Băuturi">Băuturi</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold uppercase tracking-wider text-silver-400 mb-1">Preț (RON)</label>
+                        <input type="number" id="new-prod-price" step="0.5" min="1" required placeholder="25.00"
+                            class="w-full px-3.5 py-2.5 bg-obsidian-900 border silver-border rounded-xl text-sm text-silver-100 placeholder-silver-500 focus:outline-none focus:ring-2 focus:ring-crimson-600">
+                    </div>
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="closeAddProductModal()"
+                        class="px-4 py-2.5 rounded-xl text-sm font-medium text-silver-300 hover:bg-obsidian-700 transition">Anulează</button>
+                    <button type="submit"
+                        class="px-5 py-2.5 rounded-xl text-sm font-semibold bg-crimson-600 hover:bg-crimson-700 text-white transition shadow-md shadow-crimson-950/50">Salvează Produsul</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL 2: PREVIEW BON FISCAL EMIS ==================== -->
+    <div id="receipt-modal" class="fixed inset-0 bg-black/75 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+        <div id="receipt-modal-content" class="bg-obsidian-800 border silver-border rounded-2xl shadow-2xl max-w-sm w-full overflow-hidden">
+            <div class="bg-obsidian-950 border-b silver-border text-white p-5 text-center">
+                <div class="w-11 h-11 rounded-full bg-crimson-600/20 text-crimson-500 border border-crimson-600/40 flex items-center justify-center mx-auto mb-2 no-print">
+                    <i data-lucide="check" class="w-6 h-6"></i>
+                </div>
+                <h3 class="font-bold text-lg tracking-widest text-silver-100">RESTAURANT STABLE</h3>
+                <p class="text-xs text-silver-400 font-mono mt-0.5" id="modal-receipt-meta">BON #001 • MASA 01</p>
+            </div>
+
+            <div class="p-5 font-mono text-xs text-silver-200 space-y-3">
+                <div class="border-b border-dashed border-silver-400/30 pb-2 flex justify-between text-silver-400">
+                    <span id="modal-receipt-date">02.12.2026 00:28</span>
+                    <span>CUI: RO12345678</span>
+                </div>
+
+                <div id="modal-receipt-items" class="space-y-1.5 max-h-60 overflow-y-auto">
+                    <!-- Articole bon -->
+                </div>
+
+                <div class="border-t border-dashed border-silver-400/30 pt-2.5 space-y-1">
+                    <div class="flex justify-between text-silver-400">
+                        <span>SUBTOTAL:</span>
+                        <span id="modal-receipt-subtotal">0.00 RON</span>
+                    </div>
+                    <div id="modal-receipt-discount-line" class="flex justify-between text-silver-300 hidden">
+                        <span>DISCOUNT:</span>
+                        <span id="modal-receipt-discount">-0.00 RON</span>
+                    </div>
+                    <div class="flex justify-between text-base font-bold text-crimson-500 pt-1">
+                        <span>TOTAL ACHITAT:</span>
+                        <span id="modal-receipt-total">0.00 RON</span>
+                    </div>
+                </div>
+
+                <p class="text-center text-[11px] text-silver-400 pt-2">Vă mulțumim și vă mai așteptăm!</p>
+            </div>
+
+            <div class="p-4 bg-obsidian-950/70 border-t silver-border flex gap-2 no-print">
+                <button onclick="window.print()"
+                    class="flex-1 py-2.5 px-3 rounded-xl border silver-border bg-obsidian-800 hover:bg-obsidian-700 text-silver-200 font-semibold text-xs flex items-center justify-center gap-1.5 transition">
+                    <i data-lucide="printer" class="w-4 h-4"></i>
+                    <span>Tipărește</span>
+                </button>
+                <button onclick="closeReceiptModal()"
+                    class="flex-1 py-2.5 px-3 rounded-xl bg-crimson-600 hover:bg-crimson-700 text-white font-semibold text-xs transition">
+                    Închide
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== JAVASCRIPT LOGICĂ APLICAȚIE STABLE ==================== -->
+    <script>
+        // Cheie salvare localStorage
+        const STORAGE_KEY = 'stable_restaurant_pos_v1';
+        let isEditMenuMode = false;
+
+        // Date inițiale implicite
+        const DEFAULT_MENU = [
+            { id: 'p1', name: 'Ciorbă de burtă', price: 24.00, category: 'Ciorbe' },
+            { id: 'p2', name: 'Ciorbă de văcuță', price: 22.00, category: 'Ciorbe' },
+            { id: 'p3', name: 'Supă cremă de legume', price: 19.00, category: 'Ciorbe' },
+            { id: 'p4', name: 'Mici (4 buc) + muștar', price: 28.00, category: 'Grill' },
+            { id: 'p5', name: 'Piept de pui la grătar', price: 32.00, category: 'Grill' },
+            { id: 'p6', name: 'Ceafă de porc la grătar', price: 35.00, category: 'Grill' },
+            { id: 'p7', name: 'Antricot de vită', price: 68.00, category: 'Grill' },
+            { id: 'p8', name: 'Cartofi prăjiți', price: 12.00, category: 'Garnituri' },
+            { id: 'p9', name: 'Cartofi copți cu rozmarin', price: 15.00, category: 'Garnituri' },
+            { id: 'p10', name: 'Salată de varză albă', price: 10.00, category: 'Garnituri' },
+            { id: 'p11', name: 'Papanași cu smântână și dulceață', price: 24.00, category: 'Desert' },
+            { id: 'p12', name: 'Clătite cu ciocolată', price: 18.00, category: 'Desert' },
+            { id: 'p13', name: 'Limonadă clasică (400ml)', price: 16.00, category: 'Băuturi' },
+            { id: 'p14', name: 'Apă plată / minerală (500ml)', price: 9.00, category: 'Băuturi' },
+            { id: 'p15', name: 'Espresso scurt / lung', price: 11.00, category: 'Băuturi' },
+            { id: 'p16', name: 'Bere blondă la halbă (400ml)', price: 14.00, category: 'Băuturi' }
+        ];
+
+        const CATEGORIES = ['Toate', 'Ciorbe', 'Grill', 'Garnituri', 'Desert', 'Băuturi'];
+
+        // Starea globală a aplicației
+        let appState = {
+            selectedTableId: 1,
+            selectedCategory: 'Toate',
+            menu: [],
+            tables: {},
+            receipts: []
+        };
+
+        // Inițializare mese (1..12)
+        function createInitialTables() {
+            const tables = {};
+            for (let i = 1; i <= 12; i++) {
+                tables[i] = {
+                    id: i,
+                    items: {}, // { productId: quantity }
+                    discount: 0,
+                    splitCount: 1
+                };
+            }
+            return tables;
+        }
+
+        // Încărcare date din localStorage
+        function loadState() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    appState.menu = parsed.menu && parsed.menu.length ? parsed.menu : [...DEFAULT_MENU];
+                    appState.tables = parsed.tables || createInitialTables();
+                    appState.receipts = parsed.receipts || [];
+                    appState.selectedTableId = parsed.selectedTableId || 1;
+                } else {
+                    appState.menu = [...DEFAULT_MENU];
+                    appState.tables = createInitialTables();
+                    appState.receipts = [];
+                }
+            } catch (e) {
+                console.error('Eroare la citirea datelor salvate:', e);
+                appState.menu = [...DEFAULT_MENU];
+                appState.tables = createInitialTables();
+                appState.receipts = [];
+            }
+        }
+
+        // Salvare automată în localStorage
+        function saveState() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+            } catch (e) {
+                console.error('Eroare la salvarea datelor:', e);
+            }
+        }
+
+        // Utilitar formatare bani
+        function formatRON(amount) {
+            return `${Number(amount).toFixed(2)} RON`;
+        }
+
+        // Calcul financiar pentru o masă
+        function calculateTableTotals(tableId) {
+            const table = appState.tables[tableId];
+            let subtotal = 0;
+            let itemCount = 0;
+
+            for (const [prodId, qty] of Object.entries(table.items)) {
+                const product = appState.menu.find(p => p.id === prodId);
+                if (product && qty > 0) {
+                    subtotal += product.price * qty;
+                    itemCount += qty;
+                }
+            }
+
+            const discountPercent = Math.min(100, Math.max(0, Number(table.discount) || 0));
+            const discountAmount = subtotal * (discountPercent / 100);
+            const total = Math.max(0, subtotal - discountAmount);
+            const splitCount = Math.max(1, Number(table.splitCount) || 1);
+            const perPerson = total / splitCount;
+
+            return {
+                subtotal,
+                discountPercent,
+                discountAmount,
+                total,
+                itemCount,
+                splitCount,
+                perPerson,
+                isOccupied: itemCount > 0
+            };
+        }
+
+        // Notificare vizuală (Toast)
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            const colors = type === 'success'
+                ? 'bg-obsidian-950 text-silver-100 border-silver-300/30'
+                : 'bg-crimson-700 text-white border-crimson-400/50';
+
+            toast.className = `${colors} border px-4 py-3 rounded-xl shadow-2xl text-sm font-medium flex items-center gap-2.5 transform transition-all duration-300 translate-y-2 opacity-0`;
+            toast.innerHTML = `
+                <i data-lucide="${type === 'success' ? 'check-circle' : 'alert-circle'}" class="w-4 h-4 ${type === 'success' ? 'text-crimson-500' : 'text-white'} shrink-0"></i>
+                <span>${message}</span>
+            `;
+            container.appendChild(toast);
+            lucide.createIcons();
+
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            });
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 2600);
+        }
+
+        // ==================== RANDARE PANOU MESE ====================
+        function renderTables() {
+            const grid = document.getElementById('tables-grid');
+            grid.innerHTML = '';
+            let occupiedCount = 0;
+
+            for (let i = 1; i <= 12; i++) {
+                const stats = calculateTableTotals(i);
+                if (stats.isOccupied) occupiedCount++;
+
+                const isSelected = appState.selectedTableId === i;
+                const card = document.createElement('button');
+                card.onclick = () => selectTable(i);
+
+                let baseClasses = 'p-3 rounded-xl border text-left transition-all flex flex-col justify-between min-h-[84px] relative ';
+                if (isSelected) {
+                    baseClasses += 'ring-2 ring-crimson-500 border-crimson-500 bg-obsidian-700 shadow-md shadow-crimson-950/40';
+                } else if (stats.isOccupied) {
+                    baseClasses += 'bg-crimson-900/20 border-crimson-600/50 hover:border-crimson-500';
+                } else {
+                    baseClasses += 'bg-obsidian-900/70 border-silver-300/15 hover:border-silver-300/40 hover:bg-obsidian-700/60';
+                }
+
+                card.className = baseClasses;
+                card.innerHTML = `
+                    <div class="flex items-center justify-between w-full">
+                        <span class="font-bold text-sm ${isSelected ? 'text-white' : 'text-silver-200'}">Masa ${String(i).padStart(2, '0')}</span>
+                        <span class="w-2.5 h-2.5 rounded-full ${stats.isOccupied ? 'bg-crimson-500 shadow-xs shadow-crimson-500' : 'bg-silver-400'}"></span>
+                    </div>
+                    <div class="mt-2">
+                        ${stats.isOccupied
+                            ? `<p class="text-xs font-extrabold text-crimson-400">${formatRON(stats.total)}</p>
+                               <p class="text-[11px] text-silver-300 font-medium">${stats.itemCount} prod.</p>`
+                            : `<p class="text-xs text-silver-400 font-medium">Liberă</p>`
+                        }
+                    </div>
+                `;
+                grid.appendChild(card);
+            }
+
+            document.getElementById('occupied-tables-pill').textContent = `${occupiedCount} ocupate`;
+        }
+
+        function selectTable(tableId) {
+            appState.selectedTableId = tableId;
+            saveState();
+            renderAll();
+        }
+
+        // ==================== RANDARE MENIU & CATEGORII ====================
+        function renderCategories() {
+            const container = document.getElementById('category-filters');
+            container.innerHTML = '';
+
+            CATEGORIES.forEach(cat => {
+                const active = appState.selectedCategory === cat;
+                const btn = document.createElement('button');
+                btn.onclick = () => {
+                    appState.selectedCategory = cat;
+                    renderCategories();
+                    renderMenu();
+                };
+                btn.className = active
+                    ? 'px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-crimson-600 text-white shadow-sm shrink-0 transition'
+                    : 'px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-obsidian-900 text-silver-300 border silver-border hover:bg-obsidian-700 hover:text-white shrink-0 transition';
+                btn.textContent = cat;
+                container.appendChild(btn);
+            });
+        }
+
+        function toggleEditMenuMode() {
+            isEditMenuMode = !isEditMenuMode;
+            const label = document.getElementById('edit-menu-label');
+            const btn = document.getElementById('btn-toggle-edit-menu');
+            if (isEditMenuMode) {
+                label.textContent = 'Gata Editarea';
+                btn.className = 'flex items-center gap-1.5 bg-silver-200 text-obsidian-950 font-semibold text-xs sm:text-sm px-3 py-2 rounded-xl transition';
+            } else {
+                label.textContent = 'Editează Meniu';
+                btn.className = 'flex items-center gap-1.5 bg-obsidian-700 hover:bg-obsidian-900 text-silver-200 border silver-border text-xs sm:text-sm font-medium px-3 py-2 rounded-xl transition';
+            }
+            renderMenu();
+        }
+
+        function deleteMenuProduct(event, productId, productName) {
+            event.stopPropagation();
+            appState.menu = appState.menu.filter(p => p.id !== productId);
+            saveState();
+            renderMenu();
+            renderOrderPanel();
+            showToast(`Produsul "${productName}" a fost eliminat din meniu.`);
+        }
+
+        function renderMenu() {
+            const grid = document.getElementById('menu-grid');
+            const query = document.getElementById('menu-search-input').value.trim().toLowerCase();
+            grid.innerHTML = '';
+
+            const filtered = appState.menu.filter(item => {
+                const matchCat = appState.selectedCategory === 'Toate' || item.category === appState.selectedCategory;
+                const matchQuery = item.name.toLowerCase().includes(query) || item.category.toLowerCase().includes(query);
+                return matchCat && matchQuery;
+            });
+
+            if (filtered.length === 0) {
+                grid.innerHTML = `
+                    <div class="col-span-full py-10 text-center text-silver-400">
+                        <p class="text-sm font-medium">Nu s-a găsit niciun produs.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            filtered.forEach(item => {
+                const btn = document.createElement('div');
+                btn.onclick = () => {
+                    if (!isEditMenuMode) addProductToCurrentTable(item.id);
+                };
+                btn.className = 'group p-3.5 rounded-xl border silver-border bg-obsidian-900/80 hover:border-crimson-500/70 hover:bg-obsidian-700/70 text-left transition flex flex-col justify-between gap-2 cursor-pointer active:scale-[0.99]';
+                btn.innerHTML = `
+                    <div class="flex items-start justify-between gap-2">
+                        <span class="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-md bg-obsidian-800 text-silver-300 border silver-border group-hover:border-crimson-500/40 group-hover:text-silver-100 transition">
+                            ${item.category}
+                        </span>
+                        ${isEditMenuMode
+                            ? `<button onclick="deleteMenuProduct(event, '${item.id}', '${item.name.replace(/'/g, "\\'")}')" title="Șterge produsul"
+                                class="w-7 h-7 rounded-lg bg-crimson-600 hover:bg-crimson-700 text-white flex items-center justify-center transition shadow">
+                                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                               </button>`
+                            : `<span class="w-7 h-7 rounded-lg bg-obsidian-800 border silver-border group-hover:bg-crimson-600 group-hover:border-crimson-500 group-hover:text-white text-silver-300 flex items-center justify-center transition">
+                                <i data-lucide="plus" class="w-4 h-4"></i>
+                               </span>`
+                        }
+                    </div>
+                    <div>
+                        <h3 class="font-semibold text-sm text-silver-100 leading-snug">${item.name}</h3>
+                        <p class="font-bold text-sm text-crimson-500 mt-1">${formatRON(item.price)}</p>
+                    </div>
+                `;
+                grid.appendChild(btn);
+            });
+
+            lucide.createIcons();
+        }
+
+        // ==================== GESTIUNE COMANDĂ MASĂ SELECTATĂ ====================
+        function addProductToCurrentTable(productId) {
+            const table = appState.tables[appState.selectedTableId];
+            table.items[productId] = (table.items[productId] || 0) + 1;
+            saveState();
+            renderTables();
+            renderOrderPanel();
+        }
+
+        function updateItemQuantity(productId, delta) {
+            const table = appState.tables[appState.selectedTableId];
+            const currentQty = table.items[productId] || 0;
+            const nextQty = currentQty + delta;
+
+            if (nextQty <= 0) {
+                delete table.items[productId];
+            } else {
+                table.items[productId] = nextQty;
+            }
+
+            // Dacă masa devine goală, resetăm discountul și split-ul
+            if (Object.keys(table.items).length === 0) {
+                table.discount = 0;
+                table.splitCount = 1;
+            }
+
+            saveState();
+            renderTables();
+            renderOrderPanel();
+        }
+
+        function clearCurrentTableOrder() {
+            const table = appState.tables[appState.selectedTableId];
+            table.items = {};
+            table.discount = 0;
+            table.splitCount = 1;
+            saveState();
+            renderTables();
+            renderOrderPanel();
+            showToast(`Comanda de la Masa ${String(appState.selectedTableId).padStart(2, '0')} a fost ștearsă.`);
+        }
+
+        function updateDiscount(val) {
+            const table = appState.tables[appState.selectedTableId];
+            table.discount = Math.min(100, Math.max(0, Number(val) || 0));
+            saveState();
+            renderTables();
+            renderOrderPanel();
+        }
+
+        function changeSplitCount(delta) {
+            const table = appState.tables[appState.selectedTableId];
+            table.splitCount = Math.min(20, Math.max(1, (table.splitCount || 1) + delta));
+            saveState();
+            renderOrderPanel();
+        }
+
+        function renderOrderPanel() {
+            const tableId = appState.selectedTableId;
+            const table = appState.tables[tableId];
+            const stats = calculateTableTotals(tableId);
+            const tableLabel = `Masa ${String(tableId).padStart(2, '0')}`;
+
+            document.getElementById('menu-target-table-label').textContent = tableLabel;
+            document.getElementById('order-table-badge').textContent = String(tableId).padStart(2, '0');
+            document.getElementById('order-table-title').textContent = tableLabel;
+
+            const statusEl = document.getElementById('order-table-status');
+            statusEl.textContent = stats.isOccupied ? `Status: Ocupată (${stats.itemCount} produse)` : 'Status: Liberă';
+            statusEl.className = stats.isOccupied ? 'text-xs font-semibold text-crimson-500' : 'text-xs font-medium text-silver-400';
+
+            const listEl = document.getElementById('order-items-list');
+            const toolsEl = document.getElementById('order-tools-panel');
+            const clearBtn = document.getElementById('btn-clear-order');
+            const checkoutBtn = document.getElementById('btn-checkout');
+
+            listEl.innerHTML = '';
+
+            if (!stats.isOccupied) {
+                toolsEl.classList.add('hidden');
+                clearBtn.classList.add('hidden');
+                checkoutBtn.disabled = true;
+                checkoutBtn.className = 'w-full py-3.5 px-4 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition bg-obsidian-700 text-silver-500 border silver-border cursor-not-allowed';
+
+                listEl.innerHTML = `
+                    <div class="py-12 text-center text-silver-400">
+                        <i data-lucide="shopping-bag" class="w-10 h-10 mx-auto mb-2 opacity-40"></i>
+                        <p class="text-sm font-medium text-silver-300">Niciun produs pe notă</p>
+                        <p class="text-xs mt-1 text-silver-400">Selectează preparate din meniu pentru a deschide masa.</p>
+                    </div>
+                `;
+            } else {
+                toolsEl.classList.remove('hidden');
+                clearBtn.classList.remove('hidden');
+                checkoutBtn.disabled = false;
+                checkoutBtn.className = 'w-full py-3.5 px-4 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition shadow-lg shadow-crimson-950/50 bg-crimson-600 hover:bg-crimson-700 text-white cursor-pointer active:scale-[0.99]';
+
+                for (const [prodId, qty] of Object.entries(table.items)) {
+                    const product = appState.menu.find(p => p.id === prodId);
+                    if (!product) continue;
+
+                    const row = document.createElement('div');
+                    row.className = 'py-3 flex items-center justify-between gap-2';
+                    row.innerHTML = `
+                        <div class="min-w-0 flex-1">
+                            <p class="text-sm font-semibold text-silver-100 truncate">${product.name}</p>
+                            <p class="text-xs text-silver-400">${formatRON(product.price)} / buc</p>
+                        </div>
+                        <div class="flex items-center gap-1.5 bg-obsidian-900 border silver-border p-1 rounded-xl">
+                            <button onclick="updateItemQuantity('${prodId}', -1)"
+                                class="w-7 h-7 rounded-lg bg-obsidian-800 hover:bg-crimson-600 hover:text-white text-silver-200 font-bold text-sm flex items-center justify-center transition">-</button>
+                            <span class="w-6 text-center text-xs font-bold text-silver-100">${qty}</span>
+                            <button onclick="updateItemQuantity('${prodId}', 1)"
+                                class="w-7 h-7 rounded-lg bg-obsidian-800 hover:bg-silver-200 hover:text-obsidian-950 text-silver-200 font-bold text-sm flex items-center justify-center transition">+</button>
+                        </div>
+                        <div class="w-20 text-right font-bold text-sm text-silver-100">
+                            ${formatRON(product.price * qty)}
+                        </div>
+                    `;
+                    listEl.appendChild(row);
+                }
+            }
+
+            // Actualizare controale & totale
+            document.getElementById('discount-input').value = stats.discountPercent;
+            document.getElementById('split-count-display').textContent = stats.splitCount;
+            document.getElementById('order-subtotal').textContent = formatRON(stats.subtotal);
+            document.getElementById('order-total').textContent = formatRON(stats.total);
+
+            const discountRow = document.getElementById('discount-row');
+            if (stats.discountPercent > 0 && stats.isOccupied) {
+                discountRow.classList.remove('hidden');
+                document.getElementById('discount-percent-label').textContent = stats.discountPercent;
+                document.getElementById('order-discount-amount').textContent = `-${formatRON(stats.discountAmount)}`;
+            } else {
+                discountRow.classList.add('hidden');
+            }
+
+            const splitRow = document.getElementById('split-row');
+            if (stats.splitCount > 1 && stats.isOccupied) {
+                splitRow.classList.remove('hidden');
+                document.getElementById('split-persons-label').textContent = stats.splitCount;
+                document.getElementById('order-split-amount').textContent = formatRON(stats.perPerson);
+            } else {
+                splitRow.classList.add('hidden');
+            }
+
+            lucide.createIcons();
+        }
+
+        // ==================== EMITERE BON & ÎNCHIDERE MASĂ ====================
+        function checkoutTable() {
+            const tableId = appState.selectedTableId;
+            const table = appState.tables[tableId];
+            const stats = calculateTableTotals(tableId);
+
+            if (!stats.isOccupied) return;
+
+            const receiptItems = [];
+            for (const [prodId, qty] of Object.entries(table.items)) {
+                const product = appState.menu.find(p => p.id === prodId);
+                if (product) {
+                    receiptItems.push({
+                        name: product.name,
+                        price: product.price,
+                        qty: qty,
+                        lineTotal: product.price * qty
+                    });
+                }
+            }
+
+            const now = new Date();
+            const receipt = {
+                id: appState.receipts.length + 1,
+                tableId: tableId,
+                timestamp: now.toLocaleString('ro-RO', {
+                    day: '2-digit', month: '2-digit', year: 'numeric',
+                    hour: '2-digit', minute: '2-digit'
+                }),
+                items: receiptItems,
+                subtotal: stats.subtotal,
+                discountPercent: stats.discountPercent,
+                discountAmount: stats.discountAmount,
+                total: stats.total
+            };
+
+            appState.receipts.unshift(receipt);
+
+            // Eliberare masă
+            table.items = {};
+            table.discount = 0;
+            table.splitCount = 1;
+
+            saveState();
+            renderAll();
+            openReceiptModal(receipt);
+            showToast(`Bon #${String(receipt.id).padStart(3, '0')} emis! Masa ${String(tableId).padStart(2, '0')} este liberă.`);
+        }
+
+        // Modal Bon Fiscal
+        function openReceiptModal(receipt) {
+            document.getElementById('modal-receipt-meta').textContent =
+                `BON #${String(receipt.id).padStart(3, '0')} • MASA ${String(receipt.tableId).padStart(2, '0')}`;
+            document.getElementById('modal-receipt-date').textContent = receipt.timestamp;
+
+            const itemsContainer = document.getElementById('modal-receipt-items');
+            itemsContainer.innerHTML = receipt.items.map(item => `
+                <div class="flex justify-between gap-2">
+                    <span class="truncate">${item.qty}x ${item.name}</span>
+                    <span class="shrink-0 font-semibold">${formatRON(item.lineTotal)}</span>
+                </div>
+            `).join('');
+
+            document.getElementById('modal-receipt-subtotal').textContent = formatRON(receipt.subtotal);
+            document.getElementById('modal-receipt-total').textContent = formatRON(receipt.total);
+
+            const discLine = document.getElementById('modal-receipt-discount-line');
+            if (receipt.discountPercent > 0) {
+                discLine.classList.remove('hidden');
+                document.getElementById('modal-receipt-discount').textContent =
+                    `-${formatRON(receipt.discountAmount)} (${receipt.discountPercent}%)`;
+            } else {
+                discLine.classList.add('hidden');
+            }
+
+            const modal = document.getElementById('receipt-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            lucide.createIcons();
+        }
+
+        function closeReceiptModal() {
+            const modal = document.getElementById('receipt-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        // ==================== ADAUGĂ PRODUS NOU ====================
+        function openAddProductModal() {
+            const modal = document.getElementById('add-product-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            document.getElementById('new-prod-name').focus();
+        }
+
+        function closeAddProductModal() {
+            const modal = document.getElementById('add-product-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+            document.getElementById('new-prod-name').value = '';
+            document.getElementById('new-prod-price').value = '';
+        }
+
+        function handleAddProductSubmit(e) {
+            e.preventDefault();
+            const name = document.getElementById('new-prod-name').value.trim();
+            const category = document.getElementById('new-prod-category').value;
+            const price = parseFloat(document.getElementById('new-prod-price').value);
+
+            if (!name || isNaN(price) || price <= 0) return;
+
+            const newProd = {
+                id: 'p_' + Date.now(),
+                name,
+                category,
+                price
+            };
+
+            appState.menu.unshift(newProd);
+            saveState();
+            renderMenu();
+            closeAddProductModal();
+            showToast(`Produsul "${name}" a fost adăugat în meniu!`);
+        }
+
+        // ==================== RAPORT ZILNIC & NAVIGARE TAB-URI ====================
+        function switchTab(tabName) {
+            const viewPos = document.getElementById('view-pos');
+            const viewReports = document.getElementById('view-reports');
+            const btnPos = document.getElementById('tab-btn-pos');
+            const btnReports = document.getElementById('tab-btn-reports');
+
+            if (tabName === 'pos') {
+                viewPos.classList.remove('hidden');
+                viewReports.classList.add('hidden');
+                btnPos.className = 'tab-btn flex items-center gap-2 px-3 sm:px-4 py-2 rounded-lg text-sm font-semibold transition-all bg-crimson-600 text-white shadow-md shadow-crimson-900/40';
+                btnReports.className = 'tab-btn flex items-center gap-2 px-3 sm:px-4 py-2 rounded-lg text-sm font-medium transition-all text-silver-300 hover:text-white';
+            } else {
+                viewPos.classList.add('hidden');
+                viewReports.classList.remove('hidden');
+                btnReports.className = 'tab-btn flex items-center gap-2 px-3 sm:px-4 py-2 rounded-lg text-sm font-semibold transition-all bg-crimson-600 text-white shadow-md shadow-crimson-900/40';
+                btnPos.className = 'tab-btn flex items-center gap-2 px-3 sm:px-4 py-2 rounded-lg text-sm font-medium transition-all text-silver-300 hover:text-white';
+                renderReports();
+            }
+        }
+
+        function renderReports() {
+            const totalRevenue = appState.receipts.reduce((sum, r) => sum + r.total, 0);
+            const count = appState.receipts.length;
+            const avg = count > 0 ? totalRevenue / count : 0;
+
+            document.getElementById('header-total-revenue').textContent = formatRON(totalRevenue);
+            document.getElementById('badge-receipts-count').textContent = count;
+            document.getElementById('report-total-revenue').textContent = formatRON(totalRevenue);
+            document.getElementById('report-total-receipts').textContent = count;
+            document.getElementById('report-avg-receipt').textContent = formatRON(avg);
+
+            const container = document.getElementById('receipts-history-container');
+            if (count === 0) {
+                container.innerHTML = `
+                    <div class="p-12 text-center text-silver-400">
+                        <i data-lucide="receipt" class="w-10 h-10 mx-auto mb-2 opacity-40"></i>
+                        <p class="text-sm font-medium text-silver-300">Nu există bonuri emise încă</p>
+                        <p class="text-xs mt-1 text-silver-400">Închide prima masă din panoul POS pentru a vedea raportul aici.</p>
+                    </div>
+                `;
+                lucide.createIcons();
+                return;
+            }
+
+            container.innerHTML = appState.receipts.map((r, idx) => `
+                <div class="p-4 sm:px-6 flex flex-wrap items-center justify-between gap-4 hover:bg-obsidian-700/50 transition">
+                    <div class="flex items-center gap-3.5">
+                        <div class="w-10 h-10 rounded-xl bg-obsidian-900 border silver-border text-silver-200 font-mono font-bold text-xs flex items-center justify-center">
+                            #${String(r.id).padStart(3, '0')}
+                        </div>
+                        <div>
+                            <p class="font-bold text-sm text-silver-100">Masa ${String(r.tableId).padStart(2, '0')} • ${r.items.reduce((s, i) => s + i.qty, 0)} produse</p>
+                            <p class="text-xs text-silver-400">${r.timestamp}</p>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-4">
+                        <div class="text-right">
+                            <p class="font-extrabold text-sm text-crimson-500">${formatRON(r.total)}</p>
+                            ${r.discountPercent > 0 ? `<p class="text-[11px] text-silver-400">Discount ${r.discountPercent}%</p>` : ''}
+                        </div>
+                        <button onclick='openReceiptModal(appState.receipts[${idx}])'
+                            class="px-3 py-1.5 rounded-lg border silver-border bg-obsidian-900 hover:border-crimson-500 text-xs font-semibold text-silver-200 hover:text-white transition">
+                            Vezi Bon
+                        </button>
+                    </div>
+                </div>
+            `).join('');
+
+            lucide.createIcons();
+        }
+
+        // Resetare istoric zi fără confirm() nativ
+        let resetPending = false;
+        function resetAllDataConfirm() {
+            if (!resetPending) {
+                resetPending = true;
+                showToast('Apasă din nou pe buton pentru a confirma ștergerea istoricului!', 'error');
+                setTimeout(() => { resetPending = false; }, 4000);
+                return;
+            }
+            resetPending = false;
+            appState.receipts = [];
+            saveState();
+            renderReports();
+            showToast('Istoricul bonurilor a fost resetat pentru o zi nouă.');
+        }
+
+        // Ceas live în header
+        function startClock() {
+            const update = () => {
+                const now = new Date();
+                document.getElementById('live-clock').textContent = now.toLocaleString('ro-RO', {
+                    weekday: 'short', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit'
+                });
+            };
+            update();
+            setInterval(update, 1000);
+        }
+
+        function renderAll() {
+            renderTables();
+            renderCategories();
+            renderMenu();
+            renderOrderPanel();
+            renderReports();
+        }
+
+        // Pornire aplicație
+        window.addEventListener('DOMContentLoaded', () => {
+            loadState();
+            startClock();
+            renderAll();
+        });
+    </script>
+</body>
+</html>
